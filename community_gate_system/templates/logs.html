@@ -1,0 +1,24 @@
+{% extends 'base.html' %}
+{% block content %}
+<section class="panel">
+  <h2>出入紀錄</h2>
+  <table>
+    <thead><tr><th>時間</th><th>姓名</th><th>結果</th><th>信任值</th><th>信心分數</th><th>攝影機</th><th>截圖</th></tr></thead>
+    <tbody>
+      {% for row in logs %}
+      <tr>
+        <td>{{ row.log_time }}</td>
+        <td>{{ row.resident_name }}</td>
+        <td><span class="tag {{ row.result }}">{{ row.result }}</span></td>
+        <td>{{ '%.2f'|format(row.trust_score|float) }}</td>
+        <td>{{ '%.2f'|format(row.confidence|float) }}</td>
+        <td>{{ row.camera_id }}</td>
+        <td>{{ row.snapshot_path or '-' }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="7">尚無紀錄</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

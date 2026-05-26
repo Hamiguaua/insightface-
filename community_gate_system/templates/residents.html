@@ -1,0 +1,53 @@
+{% extends 'base.html' %}
+{% block content %}
+<section class="panel">
+  <h2>新增住戶</h2>
+  <form method="post" class="form-grid two">
+    <input name="resident_no" placeholder="住戶編號">
+    <input name="name" placeholder="姓名" required>
+    <input name="building" placeholder="棟別">
+    <input name="floor" placeholder="樓層">
+    <input name="unit_no" placeholder="門牌">
+    <input name="phone" placeholder="電話">
+    <select name="status">
+      <option value="active">active</option>
+      <option value="inactive">inactive</option>
+    </select>
+    <select name="face_id">
+      <option value="">不綁定人臉</option>
+      {% for face in faces %}
+      <option value="{{ face.id }}">{{ face.name }} (ID {{ face.id }})</option>
+      {% endfor %}
+    </select>
+    <textarea name="note" rows="3" placeholder="備註"></textarea>
+    <button type="submit">新增住戶</button>
+  </form>
+</section>
+
+<section class="panel">
+  <h2>住戶列表</h2>
+  <table>
+    <thead><tr><th>ID</th><th>編號</th><th>姓名</th><th>地址</th><th>電話</th><th>狀態</th><th>綁定人臉</th><th>操作</th></tr></thead>
+    <tbody>
+      {% for r in residents %}
+      <tr>
+        <td>{{ r.id }}</td>
+        <td>{{ r.resident_no or '-' }}</td>
+        <td>{{ r.name }}</td>
+        <td>{{ (r.building or '') ~ ' ' ~ (r.floor or '') ~ ' ' ~ (r.unit_no or '') }}</td>
+        <td>{{ r.phone or '-' }}</td>
+        <td>{{ r.status }}</td>
+        <td>{{ r.face_name or '-' }}</td>
+        <td>
+          <form method="post" action="{{ url_for('delete_resident', resident_id=r.id) }}" onsubmit="return confirm('確定刪除？');">
+            <button class="danger" type="submit">刪除</button>
+          </form>
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="8">尚無住戶</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}
