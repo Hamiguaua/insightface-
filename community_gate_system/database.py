@@ -15,7 +15,7 @@ class FaceDB:
     def __init__(self):
         self.host = os.getenv("DB_HOST", "localhost")
         self.user = os.getenv("DB_USER", "root")
-        self.password = os.getenv("DB_PASSWORD", "")
+        self.password = os.getenv("DB_PASSWORD", " ")
         self.database = os.getenv("DB_NAME", "community_gate_db")
         self.port = int(os.getenv("DB_PORT", "3306"))
 
