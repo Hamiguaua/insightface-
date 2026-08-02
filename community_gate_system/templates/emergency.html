@@ -1,0 +1,111 @@
+{% extends 'base.html' %}
+{% block content %}
+<section class="panel emergency-hero {{ emergency_state.severity }}">
+  <div>
+    <span class="section-label">目前緊急狀態</span>
+    <h2>{{ emergency_state.label }}</h2>
+    <p>{{ emergency_state.strategy }}</p>
+    <div class="mini-list compact">
+      <p>模式代碼：{{ emergency_state.mode }}</p>
+      <p>啟用時間：{{ emergency_state.raw.enabled_at or '-' }}</p>
+      <p>解除時間：{{ emergency_state.raw.disabled_at or '-' }}</p>
+      <p>操作者：{{ emergency_state.raw.operator_name or '-' }}</p>
+      <p>原因：{{ emergency_state.raw.reason or '-' }}</p>
+    </div>
+  </div>
+
+  {% if emergency_state.is_active %}
+  <form method="post" action="{{ url_for('disable_emergency') }}" class="emergency-action">
+    <input name="operator_name" value="admin" placeholder="操作者">
+    <textarea name="note" rows="3" placeholder="解除備註"></textarea>
+    <button type="submit">解除緊急模式</button>
+  </form>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <h2>啟用緊急模式</h2>
+  <form method="post" action="{{ url_for('enable_emergency') }}" class="form-grid emergency-controls">
+    <select name="mode" required>
+      <option value="power_outage">停電模式</option>
+      <option value="fire">火災模式</option>
+      <option value="earthquake">地震模式</option>
+      <option value="manual_emergency">人工緊急模式</option>
+      <option value="maintenance">維護模式</option>
+    </select>
+    <input name="operator_name" value="admin" placeholder="操作者">
+    <input name="reason" placeholder="原因，例如 UPS 供電異常">
+    <textarea name="note" rows="3" placeholder="備註"></textarea>
+    <button type="submit" class="danger">啟用模式</button>
+  </form>
+</section>
+
+<section class="grid stats">
+  {% for key, check in health.checks.items() %}
+  <div class="card health-card {{ 'ok' if check.ok else 'bad' }}">
+    <span>
+      {% if key == 'camera' %}攝影機
+      {% elif key == 'database' %}資料庫
+      {% elif key == 'model' %}辨識模型
+      {% else %}核心服務
+      {% endif %}
+    </span>
+    <strong>{{ check.label }}</strong>
+    <p>{{ check.message }}</p>
+  </div>
+  {% endfor %}
+</section>
+
+<section class="two-col">
+  <div class="panel">
+    <h2>緊急模式策略</h2>
+    <div class="strategy-list">
+      {% for mode, meta in modes.items() %}
+      {% if mode != 'normal' %}
+      <div class="strategy-row">
+        <span class="tag emergency-{{ meta.severity }}">{{ meta.label }}</span>
+        <p>{{ meta.strategy }}</p>
+      </div>
+      {% endif %}
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>健康檢查</h2>
+    <div class="mini-list">
+      <p>檢查時間：{{ health.checked_at }}</p>
+      <p>整體狀態：{{ '正常' if health.ok else '需確認' }}</p>
+      <p>MediaPipe：{{ '已載入' if health.checks.model.mediapipe_loaded else '未載入' }}</p>
+    </div>
+  </div>
+</section>
+
+<section class="panel">
+  <h2>最近系統事件</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>時間</th>
+        <th>類型</th>
+        <th>等級</th>
+        <th>來源</th>
+        <th>說明</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for event in events %}
+      <tr>
+        <td>{{ event.created_at }}</td>
+        <td>{{ event.event_type }}</td>
+        <td><span class="tag emergency-{{ event.severity }}">{{ event.severity }}</span></td>
+        <td>{{ event.source }}</td>
+        <td>{{ event.message }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="5">目前沒有系統事件</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

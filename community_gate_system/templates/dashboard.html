@@ -1,17 +1,31 @@
 {% extends 'base.html' %}
 {% block content %}
 <section class="grid stats">
-  <div class="card"><span>啟用人臉</span><strong>{{ stats.total_faces }}</strong></div>
-  <div class="card"><span>啟用住戶</span><strong>{{ stats.total_residents }}</strong></div>
+  <div class="card"><span>人臉資料</span><strong>{{ faces|length }}</strong></div>
+  <div class="card"><span>有效住戶</span><strong>{{ stats.total_residents }}</strong></div>
   <div class="card"><span>今日通行</span><strong>{{ stats.today_logs }}</strong></div>
   <div class="card"><span>今日拒絕</span><strong>{{ stats.denied_today }}</strong></div>
   <div class="card"><span>在線設備</span><strong>{{ stats.online_devices }}</strong></div>
+  <div class="card emergency-card {{ emergency_state.severity }}">
+    <span>緊急狀態</span>
+    <strong>{{ emergency_state.label }}</strong>
+    <p>{{ emergency_state.strategy }}</p>
+  </div>
 </section>
 
 <section class="panel">
-  <h2>最新出入紀錄</h2>
+  <h2>最近通行紀錄</h2>
   <table>
-    <thead><tr><th>時間</th><th>姓名</th><th>結果</th><th>信任值</th><th>辨識信心</th><th>設備</th></tr></thead>
+    <thead>
+      <tr>
+        <th>時間</th>
+        <th>姓名</th>
+        <th>結果</th>
+        <th>信任分數</th>
+        <th>辨識信心</th>
+        <th>設備</th>
+      </tr>
+    </thead>
     <tbody>
       {% for row in logs %}
       <tr>
@@ -23,7 +37,7 @@
         <td>{{ row.camera_id }}</td>
       </tr>
       {% else %}
-      <tr><td colspan="6">尚無紀錄</td></tr>
+      <tr><td colspan="6">目前沒有通行紀錄</td></tr>
       {% endfor %}
     </tbody>
   </table>
@@ -33,27 +47,34 @@
   <div class="panel">
     <h2>設備狀態</h2>
     <table>
-      <thead><tr><th>設備</th><th>位置</th><th>狀態</th></tr></thead>
+      <thead>
+        <tr>
+          <th>設備</th>
+          <th>位置</th>
+          <th>狀態</th>
+        </tr>
+      </thead>
       <tbody>
         {% for d in devices %}
         <tr>
           <td>{{ d.device_name }}</td>
           <td>{{ d.location or '-' }}</td>
-          <td>{{ d.status }}</td>
+          <td><span class="tag status-{{ d.status }}">{{ d.status }}</span></td>
         </tr>
         {% else %}
-        <tr><td colspan="3">尚無設備</td></tr>
+        <tr><td colspan="3">目前沒有設備</td></tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
 
   <div class="panel">
-    <h2>目前資料概覽</h2>
+    <h2>系統摘要</h2>
     <div class="mini-list">
       <p>住戶筆數：{{ residents|length }}</p>
-      <p>人臉筆數：{{ faces|length }}</p>
-      <p>最後更新：{{ now.strftime('%Y-%m-%d %H:%M:%S') }}</p>
+      <p>人臉群組：{{ faces|length }}</p>
+      <p>目前時間：{{ now.strftime('%Y-%m-%d %H:%M:%S') }}</p>
+      <p>緊急模式：{{ emergency_state.label }}</p>
     </div>
   </div>
 </section>

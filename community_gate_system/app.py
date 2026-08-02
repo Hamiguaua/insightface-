@@ -16,7 +16,7 @@ import os
 import time
 
 from database import FaceDB
-from camera_service import CameraService
+from camera_service import CameraService, FACE_LANDMARKER_MODEL
 
 
 # ============================================================
@@ -35,7 +35,33 @@ app.secret_key = "community-gate-secret-key"
 # 0 = 預設 webcam
 # 1 = 第二台攝影機
 
-camera_service = CameraService(0)
+camera_service = None
+camera_error = None
+
+
+def _replace_camera_service(video_path):
+
+    global camera_service
+    global camera_error
+
+    try:
+        next_service = CameraService(video_path)
+    except Exception as e:
+        camera_error = str(e)
+        return False
+
+    if camera_service is not None:
+        try:
+            camera_service.release()
+        except Exception:
+            pass
+
+    camera_service = next_service
+    camera_error = None
+    return True
+
+#切換來源
+_replace_camera_service(1)
 
 
 # ============================================================
@@ -49,6 +75,150 @@ def _to_float(value, default=0.0):
 
     except (TypeError, ValueError):
         return default
+
+
+EMERGENCY_MODES = {
+    "normal": {
+        "label": "正常",
+        "severity": "info",
+        "strategy": "平常模式：維持一般門禁辨識與設備監控。",
+    },
+    "power_outage": {
+        "label": "停電",
+        "severity": "critical",
+        "strategy": "停電模式：逃生優先，保留紀錄並提示管理員人工接管。",
+    },
+    "fire": {
+        "label": "火災",
+        "severity": "critical",
+        "strategy": "火災模式：停止自動註冊，通行狀況改由現場人員確認。",
+    },
+    "earthquake": {
+        "label": "地震",
+        "severity": "warning",
+        "strategy": "地震模式：維持監控與紀錄，優先協助人員疏散。",
+    },
+    "manual_emergency": {
+        "label": "人工緊急",
+        "severity": "critical",
+        "strategy": "人工緊急模式：由管理員接管判斷，系統提供狀態與紀錄。",
+    },
+    "maintenance": {
+        "label": "維護",
+        "severity": "warning",
+        "strategy": "維護模式：設備可能暫時不可用，通行需人工確認。",
+    },
+}
+
+
+def _emergency_view_model(state):
+
+    mode = (
+        state or {}
+    ).get(
+        "mode",
+        "normal"
+    )
+
+    meta = EMERGENCY_MODES.get(
+        mode,
+        EMERGENCY_MODES["normal"]
+    )
+
+    return {
+        "mode": mode,
+        "label": meta["label"],
+        "severity": meta["severity"],
+        "strategy": meta["strategy"],
+        "is_active": mode != "normal",
+        "raw": state or {},
+    }
+
+
+def _collect_health():
+
+    checks = {}
+
+    cap = getattr(
+        camera_service,
+        "cap",
+        None
+    )
+
+    camera_ok = False
+
+    try:
+        camera_ok = bool(
+            cap is not None and cap.isOpened()
+        )
+    except Exception:
+        camera_ok = False
+
+    checks["camera"] = {
+        "ok": camera_ok,
+        "label": "正常" if camera_ok else "異常",
+        "message": "攝影機可讀取" if camera_ok else (camera_error or "攝影機未連線或無法開啟"),
+    }
+
+    database_ok = False
+
+    try:
+        db = FaceDB()
+        db.close()
+        database_ok = True
+    except Exception as e:
+        checks["database"] = {
+            "ok": False,
+            "label": "異常",
+            "message": str(e),
+        }
+
+    if database_ok:
+        checks["database"] = {
+            "ok": True,
+            "label": "正常",
+            "message": "MySQL 可連線",
+        }
+
+    model_file_ok = FACE_LANDMARKER_MODEL.exists()
+
+    insightface_ok = getattr(
+        camera_service,
+        "app",
+        None
+    ) is not None
+
+    mediapipe_ok = getattr(
+        camera_service,
+        "face_landmarker",
+        None
+    ) is not None
+
+    checks["model"] = {
+        "ok": bool(model_file_ok and insightface_ok),
+        "label": "已載入" if model_file_ok and insightface_ok else "異常",
+        "message": (
+            "InsightFace 已初始化，MediaPipe 已載入"
+            if mediapipe_ok
+            else "InsightFace 已初始化，MediaPipe landmark 模型未載入"
+        ) if model_file_ok and insightface_ok else "模型檔不存在或辨識模型未初始化",
+        "model_path": str(FACE_LANDMARKER_MODEL),
+        "mediapipe_loaded": mediapipe_ok,
+    }
+
+    service_ok = camera_ok and database_ok and checks["model"]["ok"]
+
+    checks["service"] = {
+        "ok": service_ok,
+        "label": "正常" if service_ok else "需確認",
+        "message": "核心服務正常" if service_ok else "至少一個核心項目異常",
+    }
+
+    return {
+        "ok": service_ok,
+        "checked_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "checks": checks,
+    }
 
 
 # ============================================================
@@ -94,15 +264,8 @@ def upload_video():
 
     file.save(save_path)
 
-    # 釋放舊來源
-
-    camera_service.release()
-
-    # 切換成影片
-
-    camera_service = CameraService(
-        save_path
-    )
+    if not _replace_camera_service(save_path):
+        return "影片來源無法開啟，已保留原本攝影機來源", 503
 
     return f"已切換影片: {file.filename}"
 
@@ -114,19 +277,14 @@ def upload_video():
 @app.route('/use_camera')
 def use_camera():
 
-    global camera_service
-
     cam_id = request.args.get(
         "id",
         default=0,
         type=int
     )
 
-    camera_service.release()
-
-    camera_service = CameraService(
-        cam_id
-    )
+    if not _replace_camera_service(cam_id):
+        return f"攝影機無法開啟: {cam_id}", 503
 
     return f"已切換攝影機: {cam_id}"
 
@@ -138,17 +296,14 @@ def use_camera():
 @app.route('/reload_video')
 def reload_video():
 
-    global camera_service
-
     path = request.args.get("path")
 
     if not path:
 
         return "請提供影片路徑"
 
-    camera_service.release()
-
-    camera_service = CameraService(path)
+    if not _replace_camera_service(path):
+        return f"影片來源無法開啟: {path}", 503
 
     return f"已切換影片: {path}"
 
@@ -163,6 +318,9 @@ def video_feed():
     def generate():
 
         while True:
+
+            if camera_service is None:
+                break
 
             frame = camera_service.process_frame()
 
@@ -192,14 +350,18 @@ def video_feed():
 )
 def toggle_auto_register():
 
-    global camera_service
-
     data = request.get_json()
 
     enabled = data.get(
         "enabled",
         False
     )
+
+    if camera_service is None:
+        return jsonify({
+            "success": False,
+            "error": "camera unavailable"
+        }), 503
 
     camera_service.enable_auto_register = enabled
 
@@ -221,8 +383,6 @@ def toggle_auto_register():
 )
 def register_face():
 
-    global camera_service
-
     name = request.form.get(
         'name',
         ''
@@ -232,6 +392,16 @@ def register_face():
 
         flash(
             '請輸入姓名',
+            'error'
+        )
+
+        return redirect(
+            url_for('faces_page')
+        )
+
+    if camera_service is None:
+        flash(
+            '攝影機目前不可用，無法註冊人臉',
             'error'
         )
 
@@ -295,6 +465,10 @@ def dashboard():
 
         residents = db.get_residents()
 
+        emergency_state = _emergency_view_model(
+            db.get_emergency_state()
+        )
+
         return render_template(
 
             "dashboard.html",
@@ -307,7 +481,9 @@ def dashboard():
 
             faces=faces,
 
-            residents=residents
+            residents=residents,
+
+            emergency_state=emergency_state
         )
 
     finally:
@@ -694,6 +870,187 @@ def delete_device(device_id):
     return redirect(
         url_for("devices_page")
     )
+
+
+# ============================================================
+# emergency mode
+# ============================================================
+
+@app.route("/emergency")
+def emergency_page():
+
+    db = FaceDB()
+
+    try:
+
+        emergency_state = _emergency_view_model(
+            db.get_emergency_state()
+        )
+
+        events = db.get_recent_system_events(30)
+
+        return render_template(
+            "emergency.html",
+            emergency_state=emergency_state,
+            health=_collect_health(),
+            events=events,
+            modes=EMERGENCY_MODES
+        )
+
+    finally:
+
+        db.close()
+
+
+@app.route(
+    "/emergency/enable",
+    methods=["POST"]
+)
+def enable_emergency():
+
+    global camera_service
+
+    mode = request.form.get(
+        "mode",
+        ""
+    ).strip()
+
+    if mode not in EMERGENCY_MODES or mode == "normal":
+
+        flash(
+            "不支援的緊急模式",
+            "error"
+        )
+
+        return redirect(
+            url_for("emergency_page")
+        )
+
+    reason = request.form.get(
+        "reason",
+        mode
+    ).strip() or mode
+
+    note = request.form.get(
+        "note",
+        ""
+    ).strip() or None
+
+    operator_name = request.form.get(
+        "operator_name",
+        "admin"
+    ).strip() or "admin"
+
+    db = FaceDB()
+
+    try:
+
+        db.enable_emergency_mode(
+            mode,
+            reason,
+            note,
+            operator_name
+        )
+
+        db.add_system_event(
+            "emergency_enabled",
+            EMERGENCY_MODES[mode]["severity"],
+            "web",
+            f"{operator_name} enabled {mode}: {reason}"
+        )
+
+        if camera_service is not None:
+            camera_service.enable_auto_register = False
+
+        flash(
+            f"已啟用緊急模式：{EMERGENCY_MODES[mode]['label']}",
+            "success"
+        )
+
+    finally:
+
+        db.close()
+
+    return redirect(
+        url_for("emergency_page")
+    )
+
+
+@app.route(
+    "/emergency/disable",
+    methods=["POST"]
+)
+def disable_emergency():
+
+    note = request.form.get(
+        "note",
+        ""
+    ).strip() or None
+
+    operator_name = request.form.get(
+        "operator_name",
+        "admin"
+    ).strip() or "admin"
+
+    db = FaceDB()
+
+    try:
+
+        db.disable_emergency_mode(
+            note,
+            operator_name
+        )
+
+        db.add_system_event(
+            "emergency_disabled",
+            "info",
+            "web",
+            f"{operator_name} disabled emergency mode"
+        )
+
+        flash(
+            "已解除緊急模式",
+            "success"
+        )
+
+    finally:
+
+        db.close()
+
+    return redirect(
+        url_for("emergency_page")
+    )
+
+
+@app.route("/api/health")
+def api_health():
+
+    health = _collect_health()
+
+    status_code = 200 if health["ok"] else 503
+
+    return jsonify(health), status_code
+
+
+@app.route("/api/emergency-status")
+def api_emergency_status():
+
+    db = FaceDB()
+
+    try:
+
+        emergency_state = _emergency_view_model(
+            db.get_emergency_state()
+        )
+
+        return jsonify({
+            "success": True,
+            "state": emergency_state
+        })
+
+    finally:
+
+        db.close()
 
 
 # ============================================================

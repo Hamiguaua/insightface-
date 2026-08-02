@@ -3,21 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{{ title or '社區門禁系統' }}</title>
+  <title>{{ title or '社區智慧門禁系統' }}</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
   <header class="topbar">
     <div>
-      <h1>社區門禁系統</h1>
-      <p>人臉辨識、住戶管理、出入紀錄整合</p>
+      <h1>社區智慧門禁系統</h1>
+      <p>人臉辨識、住戶管理、設備狀態與通行紀錄</p>
     </div>
     <nav class="nav">
-      <a href="{{ url_for('dashboard') }}">儀表板</a>
+      <a href="{{ url_for('dashboard') }}">總覽</a>
       <a href="{{ url_for('residents_page') }}">住戶管理</a>
       <a href="{{ url_for('faces_page') }}">人臉資料</a>
       <a href="{{ url_for('devices_page') }}">設備管理</a>
-      <a href="{{ url_for('logs_page') }}">出入紀錄</a>
+      <a href="{{ url_for('logs_page') }}">通行紀錄</a>
+      <a href="{{ url_for('emergency_page') }}">緊急模式</a>
     </nav>
   </header>
 

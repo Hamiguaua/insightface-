@@ -15,7 +15,7 @@ class FaceDB:
     def __init__(self):
         self.host = os.getenv("DB_HOST", "localhost")
         self.user = os.getenv("DB_USER", "root")
-        self.password = os.getenv("DB_PASSWORD", "")
+        self.password = os.getenv("DB_PASSWORD", "3628")
         self.database = os.getenv("DB_NAME", "community_gate_db")
         self.port = int(os.getenv("DB_PORT", "3306"))
 
@@ -94,6 +94,43 @@ class FaceDB:
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 INDEX idx_devices_name (device_name)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+            """
+        )
+        self.cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS emergency_state (
+                id INT PRIMARY KEY,
+                mode VARCHAR(40) NOT NULL DEFAULT 'normal',
+                reason VARCHAR(120),
+                note TEXT,
+                operator_name VARCHAR(80),
+                enabled_at TIMESTAMP NULL DEFAULT NULL,
+                disabled_at TIMESTAMP NULL DEFAULT NULL,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+            """
+        )
+        self.cursor.execute(
+            """
+            INSERT IGNORE INTO emergency_state
+                (id, mode, reason, note, operator_name, enabled_at, disabled_at)
+            VALUES
+                (1, 'normal', 'system_init', NULL, 'system', NULL, CURRENT_TIMESTAMP);
+            """
+        )
+        self.cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS system_events (
+                id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                event_type VARCHAR(40) NOT NULL,
+                severity ENUM('info', 'warning', 'critical') NOT NULL DEFAULT 'info',
+                source VARCHAR(80) NOT NULL DEFAULT 'system',
+                message TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                INDEX idx_events_created_at (created_at),
+                INDEX idx_events_type (event_type),
+                INDEX idx_events_severity (severity)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
             """
         )
@@ -286,5 +323,70 @@ class FaceDB:
     def delete_device(self, device_id):
         self.cursor.execute("DELETE FROM devices WHERE id=%s", (device_id,))
         self.conn.commit()
+
+    # -------------------- emergency --------------------
+    def get_emergency_state(self):
+        self.cursor.execute("SELECT * FROM emergency_state WHERE id=1")
+        state = self.cursor.fetchone()
+
+        if state is None:
+            self.cursor.execute(
+                """
+                INSERT INTO emergency_state
+                    (id, mode, reason, note, operator_name, enabled_at, disabled_at)
+                VALUES
+                    (1, 'normal', 'system_init', NULL, 'system', NULL, CURRENT_TIMESTAMP)
+                """
+            )
+            self.conn.commit()
+            self.cursor.execute("SELECT * FROM emergency_state WHERE id=1")
+            state = self.cursor.fetchone()
+
+        return state
+
+    def enable_emergency_mode(self, mode, reason=None, note=None, operator_name="admin"):
+        sql = """
+        UPDATE emergency_state
+        SET mode=%s,
+            reason=%s,
+            note=%s,
+            operator_name=%s,
+            enabled_at=CURRENT_TIMESTAMP,
+            disabled_at=NULL
+        WHERE id=1
+        """
+        self.cursor.execute(sql, (mode, reason, note, operator_name))
+        self.conn.commit()
+        return self.get_emergency_state()
+
+    def disable_emergency_mode(self, note=None, operator_name="admin"):
+        sql = """
+        UPDATE emergency_state
+        SET mode='normal',
+            reason='manual_disable',
+            note=%s,
+            operator_name=%s,
+            disabled_at=CURRENT_TIMESTAMP
+        WHERE id=1
+        """
+        self.cursor.execute(sql, (note, operator_name))
+        self.conn.commit()
+        return self.get_emergency_state()
+
+    def add_system_event(self, event_type, severity="info", source="system", message=""):
+        sql = """
+        INSERT INTO system_events (event_type, severity, source, message)
+        VALUES (%s, %s, %s, %s)
+        """
+        self.cursor.execute(sql, (event_type, severity, source, message))
+        self.conn.commit()
+        return self.cursor.lastrowid
+
+    def get_recent_system_events(self, limit=50):
+        self.cursor.execute(
+            "SELECT * FROM system_events ORDER BY created_at DESC, id DESC LIMIT %s",
+            (int(limit),),
+        )
+        return self.cursor.fetchall()
 
     
