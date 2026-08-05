@@ -1,25 +1,78 @@
 {% extends 'base.html' %}
 {% block content %}
 <section class="panel">
+  <div class="panel-heading">
+    <h2>住戶欄位名稱設定</h2>
+    <button type="button" id="toggle-field-labels">編輯欄位名稱</button>
+  </div>
+  <form
+    method="post"
+    action="{{ url_for('update_resident_field_labels') }}"
+    class="form-grid two collapsible-form"
+    id="field-labels-form"
+    hidden
+  >
+    <label>
+      {{ resident_labels.resident_no }}
+      <input name="resident_no" value="{{ resident_labels.resident_no }}" placeholder="住戶編號">
+    </label>
+    <label>
+      {{ resident_labels.name }}
+      <input name="name" value="{{ resident_labels.name }}" placeholder="姓名">
+    </label>
+    <label>
+      {{ resident_labels.building }}
+      <input name="building" value="{{ resident_labels.building }}" placeholder="棟別">
+    </label>
+    <label>
+      {{ resident_labels.floor }}
+      <input name="floor" value="{{ resident_labels.floor }}" placeholder="樓層">
+    </label>
+    <label>
+      {{ resident_labels.unit_no }}
+      <input name="unit_no" value="{{ resident_labels.unit_no }}" placeholder="戶號">
+    </label>
+    <label>
+      {{ resident_labels.phone }}
+      <input name="phone" value="{{ resident_labels.phone }}" placeholder="電話">
+    </label>
+    <label>
+      {{ resident_labels.status }}
+      <input name="status" value="{{ resident_labels.status }}" placeholder="狀態">
+    </label>
+    <label>
+      {{ resident_labels.face_id }}
+      <input name="face_id" value="{{ resident_labels.face_id }}" placeholder="綁定人臉">
+    </label>
+    <label>
+      {{ resident_labels.note }}
+      <input name="note" value="{{ resident_labels.note }}" placeholder="備註">
+    </label>
+    <button type="submit">儲存欄位名稱</button>
+    <button type="button" class="secondary" id="cancel-field-labels">取消</button>
+  </form>
+</section>
+
+<section class="panel">
   <h2>新增住戶</h2>
   <form method="post" class="form-grid two">
-    <input name="resident_no" placeholder="住戶編號">
-    <input name="name" placeholder="姓名" required>
-    <input name="building" placeholder="棟別">
-    <input name="floor" placeholder="樓層">
-    <input name="unit_no" placeholder="戶號">
-    <input name="phone" placeholder="電話">
-    <select name="status">
+    <input name="resident_no" placeholder="{{ resident_labels.resident_no }}">
+    <input name="name" placeholder="{{ resident_labels.name }}" required>
+    <input name="building" placeholder="{{ resident_labels.building }}">
+    <input name="floor" placeholder="{{ resident_labels.floor }}">
+    <input name="unit_no" placeholder="{{ resident_labels.unit_no }}">
+    <input name="phone" placeholder="{{ resident_labels.phone }}">
+    <select name="status" aria-label="{{ resident_labels.status }}">
       <option value="active">啟用</option>
       <option value="inactive">停用</option>
     </select>
-    <select name="face_id">
-      <option value="">不綁定人臉資料</option>
+    <select name="face_id" aria-label="{{ resident_labels.face_id }}">
+      <option value="">不綁定人臉</option>
       {% for face in faces %}
-      <option value="{{ face.id }}">{{ face.name }} (ID {{ face.id }})</option>
+      <option value="{{ face.id }}">{{ face.name }}（編號 {{ face.id }}）</option>
       {% endfor %}
     </select>
-    <textarea name="note" rows="3" placeholder="備註"></textarea>
+    <textarea name="note" rows="3" placeholder="{{ resident_labels.note }}"></textarea>
     <button type="submit">新增住戶</button>
   </form>
 </section>
@@ -29,13 +82,15 @@
   <table>
     <thead>
       <tr>
-        <th>ID</th>
         <th>編號</th>
-        <th>姓名</th>
-        <th>住址</th>
-        <th>電話</th>
-        <th>狀態</th>
-        <th>綁定人臉</th>
+        <th>{{ resident_labels.resident_no }}</th>
+        <th>{{ resident_labels.name }}</th>
+        <th>{{ resident_labels.building }}</th>
+        <th>{{ resident_labels.floor }}</th>
+        <th>{{ resident_labels.unit_no }}</th>
+        <th>{{ resident_labels.phone }}</th>
+        <th>{{ resident_labels.status }}</th>
+        <th>{{ resident_labels.face_id }}</th>
         <th>操作</th>
       </tr>
     </thead>
@@ -45,20 +100,41 @@
         <td>{{ r.id }}</td>
         <td>{{ r.resident_no or '-' }}</td>
         <td>{{ r.name }}</td>
-        <td>{{ (r.building or '') ~ ' ' ~ (r.floor or '') ~ ' ' ~ (r.unit_no or '') }}</td>
+        <td>{{ r.building or '-' }}</td>
+        <td>{{ r.floor or '-' }}</td>
+        <td>{{ r.unit_no or '-' }}</td>
         <td>{{ r.phone or '-' }}</td>
         <td>{{ '啟用' if r.status == 'active' else '停用' }}</td>
         <td>{{ r.face_name or '-' }}</td>
         <td>
-          <form method="post" action="{{ url_for('delete_resident', resident_id=r.id) }}" onsubmit="return confirm('確定要刪除此住戶資料嗎？');">
+          <form method="post" action="{{ url_for('delete_resident', resident_id=r.id) }}" onsubmit="return confirm('確定要刪除這筆住戶資料嗎？');">
             <button class="danger" type="submit">刪除</button>
           </form>
         </td>
       </tr>
       {% else %}
-      <tr><td colspan="8">目前沒有住戶資料</td></tr>
+      <tr><td colspan="10">目前沒有住戶資料</td></tr>
       {% endfor %}
     </tbody>
   </table>
 </section>
+
+<script>
+const fieldLabelsForm = document.getElementById('field-labels-form');
+const toggleFieldLabels = document.getElementById('toggle-field-labels');
+const cancelFieldLabels = document.getElementById('cancel-field-labels');
+
+function setFieldLabelsVisible(isVisible) {
+  fieldLabelsForm.hidden = !isVisible;
+  toggleFieldLabels.innerText = isVisible ? '收起欄位設定' : '編輯欄位名稱';
+}
+
+toggleFieldLabels.addEventListener('click', function() {
+  setFieldLabelsVisible(fieldLabelsForm.hidden);
+});
+
+cancelFieldLabels.addEventListener('click', function() {
+  setFieldLabelsVisible(false);
+});
+</script>
 {% endblock %}

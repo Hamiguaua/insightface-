@@ -111,6 +111,121 @@ EMERGENCY_MODES = {
 }
 
 
+ACCESS_RESULT_LABELS = {
+    "granted": "允許",
+    "denied": "拒絕",
+    "unknown": "未知",
+}
+
+DEVICE_STATUS_LABELS = {
+    "online": "在線",
+    "offline": "離線",
+    "maintenance": "維護中",
+}
+
+SEVERITY_LABELS = {
+    "info": "資訊",
+    "warning": "警告",
+    "critical": "嚴重",
+}
+
+EVENT_TYPE_LABELS = {
+    "emergency_enabled": "啟用緊急模式",
+    "emergency_disabled": "解除緊急模式",
+}
+
+SOURCE_LABELS = {
+    "web": "網頁",
+    "system": "系統",
+}
+
+
+def _label_from(mapping, value):
+
+    return mapping.get(value, value)
+
+
+@app.template_filter("access_result_label")
+def access_result_label(value):
+
+    return _label_from(ACCESS_RESULT_LABELS, value)
+
+
+@app.template_filter("device_status_label")
+def device_status_label(value):
+
+    return _label_from(DEVICE_STATUS_LABELS, value)
+
+
+@app.template_filter("severity_label")
+def severity_label(value):
+
+    return _label_from(SEVERITY_LABELS, value)
+
+
+@app.template_filter("event_type_label")
+def event_type_label(value):
+
+    return _label_from(EVENT_TYPE_LABELS, value)
+
+
+@app.template_filter("source_label")
+def source_label(value):
+
+    return _label_from(SOURCE_LABELS, value)
+
+
+@app.template_filter("operator_label")
+def operator_label(value):
+
+    return "管理員" if value == "admin" else value
+
+
+@app.template_filter("emergency_mode_label")
+def emergency_mode_label(value):
+
+    return EMERGENCY_MODES.get(
+        value,
+        {}
+    ).get(
+        "label",
+        value
+    )
+
+
+@app.template_filter("event_message_label")
+def event_message_label(value):
+
+    if not value:
+        return value
+
+    text = str(value).replace(
+        "admin",
+        "管理員"
+    )
+
+    if " disabled emergency mode" in text:
+        return text.replace(
+            " disabled emergency mode",
+            " 解除緊急模式"
+        )
+
+    if " enabled " in text:
+        operator_name, event_detail = text.split(
+            " enabled ",
+            1
+        )
+        mode, separator, reason = event_detail.partition(":")
+        message = f"{operator_name} 啟用 {emergency_mode_label(mode.strip())} 模式"
+
+        if separator:
+            message = f"{message}：{reason.strip()}"
+
+        return message
+
+    return text
+
+
 def _emergency_view_model(state):
 
     mode = (
@@ -360,7 +475,7 @@ def toggle_auto_register():
     if camera_service is None:
         return jsonify({
             "success": False,
-            "error": "camera unavailable"
+            "error": "攝影機不可用"
         }), 503
 
     camera_service.enable_auto_register = enabled
@@ -572,7 +687,7 @@ def delete_face(name):
         # ====================================================
 
         camera_service.notification_text = (
-            f"Deleted: {name}"
+            f"已刪除：{name}"
         )
 
         camera_service.notification_time = time.time()
@@ -698,18 +813,48 @@ def residents_page():
 
         faces = db.get_face_records()
 
+        resident_labels = db.get_resident_field_labels()
+
         return render_template(
 
             "residents.html",
 
             residents=residents,
 
-            faces=faces
+            faces=faces,
+
+            resident_labels=resident_labels
         )
 
     finally:
 
         db.close()
+
+
+@app.route(
+    "/residents/field-labels",
+    methods=["POST"]
+)
+def update_resident_field_labels():
+
+    db = FaceDB()
+
+    try:
+
+        db.update_resident_field_labels(request.form)
+
+        flash(
+            "已更新住戶欄位名稱",
+            "success"
+        )
+
+    finally:
+
+        db.close()
+
+    return redirect(
+        url_for("residents_page")
+    )
 
 
 @app.route(
@@ -938,8 +1083,8 @@ def enable_emergency():
 
     operator_name = request.form.get(
         "operator_name",
-        "admin"
-    ).strip() or "admin"
+        "管理員"
+    ).strip() or "管理員"
 
     db = FaceDB()
 
@@ -956,7 +1101,7 @@ def enable_emergency():
             "emergency_enabled",
             EMERGENCY_MODES[mode]["severity"],
             "web",
-            f"{operator_name} enabled {mode}: {reason}"
+            f"{operator_name} 啟用 {EMERGENCY_MODES[mode]['label']} 模式：{reason}"
         )
 
         if camera_service is not None:
@@ -989,8 +1134,8 @@ def disable_emergency():
 
     operator_name = request.form.get(
         "operator_name",
-        "admin"
-    ).strip() or "admin"
+        "管理員"
+    ).strip() or "管理員"
 
     db = FaceDB()
 
@@ -1005,7 +1150,7 @@ def disable_emergency():
             "emergency_disabled",
             "info",
             "web",
-            f"{operator_name} disabled emergency mode"
+            f"{operator_name} 解除緊急模式"
         )
 
         flash(
@@ -1073,7 +1218,7 @@ def api_access_log():
 
         "success": True,
 
-        "message": "log received",
+        "message": "已收到紀錄",
 
         "data": dict(payload)
     })

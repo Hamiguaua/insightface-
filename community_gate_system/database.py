@@ -9,6 +9,19 @@ import pymysql
 from pymysql.cursors import DictCursor
 
 
+DEFAULT_RESIDENT_FIELD_LABELS = {
+    "resident_no": "住戶編號",
+    "name": "姓名",
+    "building": "棟別",
+    "floor": "樓層",
+    "unit_no": "戶號",
+    "phone": "電話",
+    "status": "狀態",
+    "note": "備註",
+    "face_id": "綁定人臉",
+}
+
+
 class FaceDB:
     """MySQL helper shared by the recognition script and the web app."""
 
@@ -131,6 +144,17 @@ class FaceDB:
                 INDEX idx_events_created_at (created_at),
                 INDEX idx_events_type (event_type),
                 INDEX idx_events_severity (severity)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+            """
+        )
+        self.cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS field_labels (
+                label_scope VARCHAR(40) NOT NULL,
+                field_key VARCHAR(80) NOT NULL,
+                label_text VARCHAR(120) NOT NULL,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                PRIMARY KEY (label_scope, field_key)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
             """
         )
@@ -265,6 +289,53 @@ class FaceDB:
     def delete_resident(self, resident_id):
         self.cursor.execute("DELETE FROM residents WHERE id=%s", (resident_id,))
         self.conn.commit()
+
+    def get_resident_field_labels(self):
+        labels = DEFAULT_RESIDENT_FIELD_LABELS.copy()
+
+        self.cursor.execute(
+            """
+            SELECT field_key, label_text
+            FROM field_labels
+            WHERE label_scope=%s
+            """,
+            ("residents",),
+        )
+
+        for row in self.cursor.fetchall():
+            field_key = row["field_key"]
+            label_text = (row["label_text"] or "").strip()
+
+            if field_key in labels and label_text:
+                labels[field_key] = label_text
+
+        return labels
+
+    def update_resident_field_labels(self, labels):
+        for field_key, default_label in DEFAULT_RESIDENT_FIELD_LABELS.items():
+            label_text = (labels.get(field_key) or "").strip()
+
+            if not label_text or label_text == default_label:
+                self.cursor.execute(
+                    """
+                    DELETE FROM field_labels
+                    WHERE label_scope=%s AND field_key=%s
+                    """,
+                    ("residents", field_key),
+                )
+                continue
+
+            self.cursor.execute(
+                """
+                INSERT INTO field_labels (label_scope, field_key, label_text)
+                VALUES (%s, %s, %s)
+                ON DUPLICATE KEY UPDATE label_text=VALUES(label_text)
+                """,
+                ("residents", field_key, label_text),
+            )
+
+        self.conn.commit()
+        return self.get_resident_field_labels()
 
     # -------------------- logs --------------------
     def add_access_log(self, resident_name, result, confidence=0, trust_score=0, camera_id="CAM-01", snapshot_path=None):

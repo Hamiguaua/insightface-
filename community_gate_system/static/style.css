@@ -14,17 +14,23 @@ body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "M
 .card strong { font-size: 30px; }
 .panel { padding: 18px; margin-bottom: 20px; overflow-x: auto; }
 .panel h2 { margin-top: 0; }
+.panel-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.panel-heading h2 { margin: 0; }
 .two-col { display: grid; grid-template-columns: 1.4fr .9fr; gap: 20px; }
 @media (max-width: 900px) { .two-col { grid-template-columns: 1fr; } }
 table { width: 100%; border-collapse: collapse; }
 th, td { text-align: left; padding: 12px 10px; border-bottom: 1px solid #e5e7eb; vertical-align: top; }
 th { color: #475569; font-size: 14px; }
 .form-grid { display: grid; gap: 12px; }
+.form-grid[hidden] { display: none; }
 .form-grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.form-grid label { display: grid; gap: 6px; color: #475569; font-size: 14px; }
 .form-grid input, .form-grid textarea, .form-grid select { width: 100%; padding: 12px 14px; border: 1px solid #cbd5e1; border-radius: 12px; font: inherit; background: #fff; }
 .form-grid textarea { resize: vertical; }
 .form-grid button, button { padding: 11px 16px; border: 0; border-radius: 12px; background: #2563eb; color: #fff; cursor: pointer; font: inherit; }
+button.secondary { background: #64748b; }
 button.danger { background: #dc2626; }
+.collapsible-form { margin-top: 16px; }
 .flash-wrap { display: grid; gap: 10px; margin-bottom: 20px; }
 .flash { padding: 12px 14px; border-radius: 12px; background: #e2e8f0; }
 .flash.success { background: #dcfce7; color: #166534; }

@@ -6,17 +6,17 @@
     <h2>{{ emergency_state.label }}</h2>
     <p>{{ emergency_state.strategy }}</p>
     <div class="mini-list compact">
-      <p>模式代碼：{{ emergency_state.mode }}</p>
+      <p>模式：{{ emergency_state.mode|emergency_mode_label }}</p>
       <p>啟用時間：{{ emergency_state.raw.enabled_at or '-' }}</p>
       <p>解除時間：{{ emergency_state.raw.disabled_at or '-' }}</p>
-      <p>操作者：{{ emergency_state.raw.operator_name or '-' }}</p>
+      <p>操作者：{{ emergency_state.raw.operator_name|operator_label or '-' }}</p>
       <p>原因：{{ emergency_state.raw.reason or '-' }}</p>
     </div>
   </div>
 
   {% if emergency_state.is_active %}
   <form method="post" action="{{ url_for('disable_emergency') }}" class="emergency-action">
-    <input name="operator_name" value="admin" placeholder="操作者">
+    <input name="operator_name" value="管理員" placeholder="操作者">
     <textarea name="note" rows="3" placeholder="解除備註"></textarea>
     <button type="submit">解除緊急模式</button>
   </form>
@@ -33,7 +33,7 @@
       <option value="manual_emergency">人工緊急模式</option>
       <option value="maintenance">維護模式</option>
     </select>
-    <input name="operator_name" value="admin" placeholder="操作者">
+    <input name="operator_name" value="管理員" placeholder="操作者">
     <input name="reason" placeholder="原因，例如 UPS 供電異常">
     <textarea name="note" rows="3" placeholder="備註"></textarea>
     <button type="submit" class="danger">啟用模式</button>
@@ -97,10 +97,10 @@
       {% for event in events %}
       <tr>
         <td>{{ event.created_at }}</td>
-        <td>{{ event.event_type }}</td>
-        <td><span class="tag emergency-{{ event.severity }}">{{ event.severity }}</span></td>
-        <td>{{ event.source }}</td>
-        <td>{{ event.message }}</td>
+        <td>{{ event.event_type|event_type_label }}</td>
+        <td><span class="tag emergency-{{ event.severity }}">{{ event.severity|severity_label }}</span></td>
+        <td>{{ event.source|source_label }}</td>
+        <td>{{ event.message|event_message_label }}</td>
       </tr>
       {% else %}
       <tr><td colspan="5">目前沒有系統事件</td></tr>

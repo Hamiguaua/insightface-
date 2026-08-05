@@ -6,9 +6,9 @@
     <input name="device_name" placeholder="設備名稱" required>
     <input name="location" placeholder="位置">
     <select name="status">
-      <option value="online">online</option>
-      <option value="offline" selected>offline</option>
-      <option value="maintenance">maintenance</option>
+      <option value="online">在線</option>
+      <option value="offline" selected>離線</option>
+      <option value="maintenance">維護中</option>
     </select>
     <textarea name="note" rows="3" placeholder="備註"></textarea>
     <button type="submit">新增設備</button>
@@ -18,14 +18,14 @@
 <section class="panel">
   <h2>設備列表</h2>
   <table>
-    <thead><tr><th>ID</th><th>設備名稱</th><th>位置</th><th>狀態</th><th>最後上線</th><th>操作</th></tr></thead>
+    <thead><tr><th>編號</th><th>設備名稱</th><th>位置</th><th>狀態</th><th>最後上線</th><th>操作</th></tr></thead>
     <tbody>
       {% for d in devices %}
       <tr>
         <td>{{ d.id }}</td>
         <td>{{ d.device_name }}</td>
         <td>{{ d.location or '-' }}</td>
-        <td>{{ d.status }}</td>
+        <td>{{ d.status|device_status_label }}</td>
         <td>{{ d.last_seen or '-' }}</td>
         <td>
           <form method="post" action="{{ url_for('delete_device', device_id=d.id) }}" onsubmit="return confirm('確定刪除？');">
